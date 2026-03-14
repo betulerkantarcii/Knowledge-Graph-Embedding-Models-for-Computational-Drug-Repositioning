@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Drug-Disease Plausibility Checker</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  body { font-family: 'Inter', sans-serif; background-color: #f7f9fc; min-height: 100vh; }
+</style>
+</head>
+<body class="flex items-center justify-center p-4">
+
+<div class="w-full max-w-4xl bg-white shadow-xl rounded-2xl p-6 md:p-10 border border-gray-100">
+
+  <h1 class="text-3xl font-bold text-gray-800 mb-2 text-center">Plausibility & Evidence Checker</h1>
+  <p class="text-center text-gray-500 mb-8">
+    Select a model. For KGE models, you can load cached results or run a fresh PubMed search to update the cache.
+  </p>
+
+  <form id="predictionForm" class="space-y-6">
+
+    <div>
+      <label for="model_name" class="block text-sm font-medium text-gray-700 mb-1">Select Model</label>
+      <select id="model_name" required
+        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm bg-white">
+        <option value="">-- Choose a Model --</option>
+        <optgroup label="Transformer Model (Single Check)">
+          <option value="transformer model">Transformer</option>
+        </optgroup>
+        <optgroup label="KGE Models (Batch Classification)">
+          <option value="KGE1: custom-TransF_f50_e50">KGE1: custom-TransF_f50_e50</option>
+          <option value="KGE2: custom-ProjE_f75_e200">KGE2: custom-ProjE_f75_e200</option>
+          <option value="KGE3: custom-TransR_f50_e50">KGE3: custom-TransR_f50_e50</option>
+          <option value="KGE4: custom-TransR_f75_e50">KGE4: custom-TransR_f75_e50</option>
+          <option value="KGE5: custom-TransR_f100_e100">KGE5: custom-TransR_f100_e100</option>
+          <option value="KGE6: custom-TransR_f50_e100">KGE6: custom-TransR_f50_e100</option>
+          <option value="KGE7: custom-ProjE_f50_e200">KGE7: custom-ProjE_f50_e200</option>
+          <option value="KGE8: custom-TransR_f100_e50">KGE8: custom-TransR_f100_e50</option>
+          <option value="KGE9: basic-TransD_f50_e100">KGE9: basic-TransD_f50_e100</option>
+          <option value="KGE10: basic-TransD_f75_e100">KGE10: basic-TransD_f75_e100</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <!-- Transformer-only inputs -->
+    <div id="sentenceGroup">
+      <label for="sentence" class="block text-sm font-medium text-gray-700 mb-1">
+        Sentence (Context for Plausibility)
+      </label>
+      <textarea id="sentence" rows="3"
+        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+        placeholder="e.g., Aspirin is often used to treat minor headaches."></textarea>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-4">
+      <div class="sm:w-1/2" id="drugInputGroup">
+        <label for="subject_name" class="block text-sm font-medium text-gray-700 mb-1">Subject Name (Drug)</label>
+        <input type="text" id="subject_name"
+          class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+          placeholder="e.g., Aspirin">
+      </div>
+      <div class="sm:w-1/2" id="diseaseInputGroup">
+        <label for="object_name" class="block text-sm font-medium text-gray-700 mb-1">Object Name (Disease)</label>
+        <input type="text" id="object_name"
+          class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+          placeholder="e.g., headaches">
+      </div>
+    </div>
+
+    <!-- Transformer submit -->
+    <button type="submit" id="checkButton"
+      class="w-full py-3 px-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-300 transform hover:scale-[1.01] flex items-center justify-center">
+      <span id="buttonText">Check Plausibility</span>
+      <svg id="loadingSpinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      </svg>
+    </button>
+
+    <!-- KGE-only actions -->
+    <div id="kgeButtons" class="hidden mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <button type="button" id="btnLoadCached"
+        class="w-full py-3 px-4 bg-gray-700 text-white font-semibold rounded-lg shadow-md hover:bg-gray-800 focus:outline-none focus:ring-4 focus:ring-gray-500 focus:ring-opacity-50 transition duration-300 transform hover:scale-[1.01]">
+        Load Cached Results
+      </button>
+      <button type="button" id="btnRefresh"
+        class="w-full py-3 px-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-300 transform hover:scale-[1.01]">
+        Run PubMed Search & Update
+      </button>
+    </div>
+
+  </form>
+
+  <!-- Transformer result -->
+  <div id="plausibilityResults" class="mt-8 pt-6 border-t border-gray-200 hidden">
+    <h2 class="text-xl font-semibold text-gray-800 mb-3">Model Prediction (Single Context):</h2>
+    <div id="predictionDisplay" class="bg-gray-50 p-4 rounded-lg"></div>
+    <h3 class="text-lg font-medium text-gray-700 mt-4 mb-2">Entity Highlighting (Debug):</h3>
+    <div id="debugDisplay" class="bg-gray-50 p-4 text-sm font-mono whitespace-pre-wrap rounded-lg text-gray-600"></div>
+  </div>
+
+  <!-- KGE results -->
+  <div id="kgeResults" class="mt-8 pt-6 border-t border-gray-200 hidden">
+    <h2 class="text-xl font-semibold text-gray-800 mb-3">KGE Batch Classification Results:</h2>
+    <div id="kgeDisplay" class="bg-gray-50 p-4 rounded-lg"></div>
+  </div>
+
+  <div id="errorMessage" class="mt-4 p-4 text-sm font-medium bg-red-100 text-red-700 rounded-lg hidden"></div>
+</div>
+
+<script>
+const PLAUSIBILITY_API_URL = 'http://127.0.0.1:8080/predict';
+const LOAD_CACHED_API_URL = 'http://127.0.0.1:8080/kge_load_cached';
+const REFRESH_API_URL     = 'http://127.0.0.1:8080/kge_refresh';
+
+const plausibilityResultsDiv = document.getElementById('plausibilityResults');
+const kgeResultsDiv = document.getElementById('kgeResults');
+const predictionDisplay = document.getElementById('predictionDisplay');
+const debugDisplay = document.getElementById('debugDisplay');
+const kgeDisplay = document.getElementById('kgeDisplay');
+const errorMessageDiv = document.getElementById('errorMessage');
+
+const checkButton   = document.getElementById('checkButton');
+const buttonText    = document.getElementById('buttonText');
+const loadingSpinner= document.getElementById('loadingSpinner');
+
+const modelSelect   = document.getElementById('model_name');
+const sentenceGroup = document.getElementById('sentenceGroup');
+const sentenceInput = document.getElementById('sentence');
+const drugInputGroup= document.getElementById('drugInputGroup');
+const drugInput     = document.getElementById('subject_name');
+const diseaseInputGroup = document.getElementById('diseaseInputGroup');
+const diseaseInput  = document.getElementById('object_name');
+
+const kgeButtons    = document.getElementById('kgeButtons');
+const btnLoadCached = document.getElementById('btnLoadCached');
+const btnRefresh    = document.getElementById('btnRefresh');
+
+// 2 decimals without rounding (truncate)
+function truncateTwoNoRound(num) {
+  const n = Number(num) || 0;
+  const sign = n < 0 ? -1 : 1;
+  const abs = Math.abs(n);
+  const t = Math.trunc(abs * 100) / 100;
+  return (sign * t).toFixed(2);
+}
+
+function isKGEModel(modelName) {
+  return modelName.startsWith('KGE');
+}
+
+function updateFormForModel() {
+  const modelName = modelSelect.value;
+  const isKGE = isKGEModel(modelName);
+
+  if (isKGE) {
+    sentenceGroup.classList.add('hidden');
+    drugInputGroup.classList.add('hidden');
+    diseaseInputGroup.classList.add('hidden');
+    sentenceInput.removeAttribute('required');
+    drugInput.removeAttribute('required');
+    diseaseInput.removeAttribute('required');
+
+    checkButton.classList.add('hidden');
+    kgeButtons.classList.remove('hidden');
+  } else {
+    sentenceGroup.classList.remove('hidden');
+    drugInputGroup.classList.remove('hidden');
+    diseaseInputGroup.classList.remove('hidden');
+    sentenceInput.setAttribute('required', 'required');
+    drugInput.setAttribute('required', 'required');
+    diseaseInput.setAttribute('required', 'required');
+
+    kgeButtons.classList.add('hidden');
+    checkButton.classList.remove('hidden');
+    buttonText.textContent = 'Check Plausibility';
+  }
+}
+
+function showLoading(isLoading, modelName) {
+  checkButton.disabled = isLoading;
+  if (isLoading) {
+    const isKGE = isKGEModel(modelName);
+    buttonText.textContent = isKGE ? 'Processing Batch...' : 'Checking...';
+    loadingSpinner.classList.remove('hidden');
+  } else {
+    updateFormForModel();
+    loadingSpinner.classList.add('hidden');
+  }
+}
+
+function setKgeLoading(btn, isLoading, idleText, loadingText) {
+  btn.disabled = isLoading;
+  btn.textContent = isLoading ? loadingText : idleText;
+}
+
+function displayError(message) {
+  errorMessageDiv.textContent = message;
+  errorMessageDiv.classList.remove('hidden');
+  plausibilityResultsDiv.classList.add('hidden');
+  kgeResultsDiv.classList.add('hidden');
+}
+
+function displayPlausibilityResults(data) {
+  plausibilityResultsDiv.classList.remove('hidden');
+  kgeResultsDiv.classList.add('hidden');
+  errorMessageDiv.classList.add('hidden');
+
+  const { label, confidence } = data.prediction;
+  const { marked_sentence } = data.debug;
+
+  const isPlausible = label === 'PLAUSIBLE';
+  const colorClass  = isPlausible ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
+  const statusText  = isPlausible ? 'PLAUSIBLE' : 'NON-PLAUSIBLE';
+
+  predictionDisplay.innerHTML = `
+    <div class="flex items-center justify-between p-3 rounded-lg ${colorClass} font-bold text-lg">
+      <span>Relationship Status:</span>
+      <span>${statusText}</span>
+    </div>
+    <div class="mt-3 text-gray-700 font-medium">
+      <p>Confidence: <span class="text-gray-900 font-semibold">${truncateTwoNoRound(confidence * 100)}%</span></p>
+    </div>
+  `;
+
+  let highlightedSentence = marked_sentence || '';
+  highlightedSentence = highlightedSentence.replace(/\[DRUG_START\]/g, '<span class="text-indigo-600 font-bold">[DRUG_START]</span>');
+  highlightedSentence = highlightedSentence.replace(/\[DRUG_END\]/g, '<span class="text-indigo-600 font-bold">[DRUG_END]</span>');
+  highlightedSentence = highlightedSentence.replace(/\[DISEASE_START\]/g, '<span class="text-red-600 font-bold">[DISEASE_START]</span>');
+  highlightedSentence = highlightedSentence.replace(/\[DISEASE_END\]/g, '<span class="text-red-600 font-bold">[DISEASE_END]</span>');
+  debugDisplay.innerHTML = highlightedSentence;
+}
+
+function displayKGEResults(data) {
+  kgeResultsDiv.classList.remove('hidden');
+  plausibilityResultsDiv.classList.add('hidden');
+  errorMessageDiv.classList.add('hidden');
+
+  const { model_name, total_pairs, classified_results } = data;
+
+  let tableRowsHTML = '';
+  if (classified_results && classified_results.length > 0) {
+    tableRowsHTML = classified_results.map((result, index) => {
+      const isPlausible = result.label === 'PLAUSIBLE';
+      const labelClass  = isPlausible ? 'text-green-700 font-semibold' : 'text-red-700 font-semibold';
+
+      const q = new URLSearchParams({
+        model: model_name || '',
+        drug: result.drug || '',
+        disease: result.disease || ''
+      }).toString();
+      const targetUrl = `details.html?${q}`;
+
+      return `
+      <tr
+        class="${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100 cursor-pointer"
+        role="button"
+        tabindex="0"
+        onclick="window.open('${targetUrl}','_blank')"
+        onkeydown="if(event.key==='Enter'||event.key===' '){window.open('${targetUrl}','_blank')}"
+      >
+        <td class="px-4 py-3 text-sm font-medium text-gray-900">${result.drug}</td>
+        <td class="px-4 py-3 text-sm text-gray-700">${result.disease}</td>
+        <td class="px-4 py-3 text-sm">${truncateTwoNoRound(result.kge_score)}</td>
+        <td class="px-4 py-3 text-sm ${labelClass}">${result.label}</td>
+        <td class="px-4 py-3 text-sm">${truncateTwoNoRound(result.confidence * 100)}%</td>
+        <td class="px-4 py-3 text-sm text-gray-500">${result.pmid_count}</td>
+      </tr>
+      `;
+    }).join('');
+  } else {
+    tableRowsHTML = `
+      <tr>
+        <td colspan="6" class="px-4 py-5 text-center text-gray-500">
+          No pairs with publications found for this model.
+        </td>
+      </tr>
+    `;
+  }
+
+  kgeDisplay.innerHTML = `
+    <div class="mb-4">
+      <p class="text-md font-medium text-gray-700">Model: <span class="font-bold text-indigo-600">${model_name || '-'}</span></p>
+      <p class="text-md font-medium text-gray-700">Total KGE Pairs Scanned: ${total_pairs ?? '-'}</p>
+      <p class="text-md font-medium text-gray-700">Results with Publications: <span class="font-bold text-lg">${classified_results ? classified_results.length : 0}</span></p>
+    </div>
+    <div class="overflow-x-auto shadow-md rounded-lg border border-gray-200">
+      <table class="min-w-full divide-y divide-gray-200">
+        <thead class="bg-gray-100">
+          <tr>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Drug</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Disease</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">KGE Score</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Classifier Label</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Confidence</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">PMIDs Found</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+          ${tableRowsHTML}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function handleFormSubmit(event) {
+  event.preventDefault();
+  const model_name = modelSelect.value;
+  const isKGE = isKGEModel(model_name);
+
+  if (isKGE) {
+    displayError('For KGE models, use "Load Cached Results" or "Run PubMed Search & Update".');
+    return;
+  }
+
+  const sentence = sentenceInput.value.trim();
+  const subject_name = drugInput.value.trim();
+  const object_name = diseaseInput.value.trim();
+
+  if (!sentence || !subject_name || !object_name) {
+    displayError("Sentence, Drug, and Disease are required for the Transformer Plausibility Checker.");
+    return;
+  }
+
+  plausibilityResultsDiv.classList.add('hidden');
+  kgeResultsDiv.classList.add('hidden');
+  errorMessageDiv.classList.add('hidden');
+  showLoading(true, model_name);
+
+  try {
+    const response = await fetch(PLAUSIBILITY_API_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ sentence, subject_name, object_name })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      const errorMsg = data.error || `Server Error: HTTP ${response.status}`;
+      displayError(errorMsg);
+      return;
+    }
+    displayPlausibilityResults(data);
+  } catch (error) {
+    displayError(`Could not connect to the Prediction Service. Network error: ${error.message}`);
+  } finally {
+    showLoading(false, model_name);
+  }
+}
+
+function resetViews() {
+  errorMessageDiv.classList.add('hidden');
+  plausibilityResultsDiv.classList.add('hidden');
+  kgeResultsDiv.classList.add('hidden');
+}
+
+async function doLoadCached(model_name) {
+  setKgeLoading(btnLoadCached, true, 'Load Cached Results', 'Loading...');
+  resetViews();
+  try {
+    const resp = await fetch(LOAD_CACHED_API_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ model_name })
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      displayError(data.error || `Server Error: HTTP ${resp.status}`);
+      return;
+    }
+    displayKGEResults(data);
+  } catch (e) {
+    displayError(`Could not load cached results: ${e.message}`);
+  } finally {
+    setKgeLoading(btnLoadCached, false, 'Load Cached Results', 'Loading...');
+  }
+}
+
+async function doRefresh(model_name) {
+  setKgeLoading(btnRefresh, true, 'Run PubMed Search & Update', 'Processing...');
+  resetViews();
+  try {
+    const resp = await fetch(REFRESH_API_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ model_name })
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      displayError(data.error || `Server Error: HTTP ${resp.status}`);
+      return;
+    }
+    displayKGEResults(data);
+  } catch (e) {
+    displayError(`Refresh failed: ${e.message}`);
+  } finally {
+    setKgeLoading(btnRefresh, false, 'Run PubMed Search & Update', 'Processing...');
+  }
+}
+
+document.getElementById('predictionForm').addEventListener('submit', handleFormSubmit);
+modelSelect.addEventListener('change', updateFormForModel);
+
+btnLoadCached.addEventListener('click', () => {
+  const model_name = modelSelect.value;
+  if (!isKGEModel(model_name)) {
+    displayError('Select a KGE model to load cached results.');
+    return;
+  }
+  doLoadCached(model_name);
+});
+
+btnRefresh.addEventListener('click', () => {
+  const model_name = modelSelect.value;
+  if (!isKGEModel(model_name)) {
+    displayError('Select a KGE model to refresh.');
+    return;
+  }
+  doRefresh(model_name);
+});
+
+updateFormForModel();
+</script>
+</body>
+</html>
